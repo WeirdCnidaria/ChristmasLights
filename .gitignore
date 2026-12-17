@@ -2,3 +2,6 @@ debug
 target
 
 tools/__pycache__
+
+data/*
+!data/.gitkeep
