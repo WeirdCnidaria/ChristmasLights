@@ -1,3 +1,4 @@
 opencv-python
 pillow
 pandas
+rpi-ws281x

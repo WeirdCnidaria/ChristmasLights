@@ -11,7 +11,9 @@ CAMERA_RESOLUTION_HEIGHT = 1080
 
 GUI_WIDTH = 1600
 
-CSV_DIR = "../data/points.csv"
+CSV_DIR = "../data/"
+
+AXIS_PLANE = "yz"
 
 class AppInfo():
     def __init__(self,
@@ -82,12 +84,8 @@ class CoordinatePlane():
         
         self.axes = list()
         for axis in axes:
-            if axis == "x":
-                self.axes.append(0)
-            elif axis == "y":
-                self.axes.append(1)
-            elif axis == "z":
-                self.axes.append(2)
+            if axis == "x" or axis == "y" or axis == "z":
+                self.axes.append(axis)
             else:
                 raise ValueError(f"Unsupported axes value: {axis}")
         self.axes = tuple(self.axes)
@@ -155,36 +153,50 @@ def replaceCrosshairEvent(event: tkinter.Event, appInfo: AppInfo) -> None:
     appInfo.currentCrosshairIds = createCrosshair(appInfo, (event.x, event.y)) 
 
 def acceptPositionEvent(_: tkinter.Event, 
-                        appInfo: AppInfo) -> None:
+                        appInfo: AppInfo,
+                        printInfo: bool = True) -> None:
     x, y = appInfo.currentCrosshairCoordinates
     x *= appInfo.gui_scale
     y *= appInfo.gui_scale
     y = appInfo.camera_resolution_height - y
-
+    
+    csv_name_dir = appInfo.csv_dir + appInfo.planeInfo.axes[0] + appInfo.planeInfo.axes[1] + ".csv"
     try:
-        points_csv = read_csv(appInfo.csv_dir)
+        points_csv = read_csv(csv_name_dir)
     except FileNotFoundError:
         empty_list = [float("nan") for _ in range(appInfo.number_of_leds)]
-        points_csv = DataFrame({"x": empty_list, "y": empty_list, "z": empty_list})
+        points_csv = DataFrame({appInfo.planeInfo.axes[0]: empty_list, appInfo.planeInfo.axes[1]: empty_list})
 
     if appInfo.currentIndex >= appInfo.number_of_leds:
         raise IndexError("Modified LED index out of bounds")
 
-    points_csv.iloc[appInfo.currentIndex, appInfo.planeInfo.axes[0]] = x*appInfo.planeInfo.orientations[0]
-    points_csv.iloc[appInfo.currentIndex, appInfo.planeInfo.axes[1]] = y*appInfo.planeInfo.orientations[1]
+    points_csv.iloc[appInfo.currentIndex, 0] = x*appInfo.planeInfo.orientations[0]
+    points_csv.iloc[appInfo.currentIndex, 1] = y*appInfo.planeInfo.orientations[1]
+
+    points_csv.to_csv(csv_name_dir, index=False)
     
-    print(points_csv) # TEMPORARY
+    if printInfo:
+        print(f"Written values {appInfo.planeInfo.axes[0]} = {x*appInfo.planeInfo.orientations[0]}; {appInfo.planeInfo.axes[1]} = {y*appInfo.planeInfo.orientations[1]} to LED with index {appInfo.currentIndex}")
+        print(f"Opening editor for index {appInfo.currentIndex+1}")
 
-    points_csv.to_csv(appInfo.csv_dir, index=False)
     appInfo.currentIndex += 1
-
+    if appInfo.currentIndex >= appInfo.number_of_leds:
+        print("Reached the end of LED list, exiting the program")
     getNewImage(appInfo)
 
 def lightUpLed(appInfo: AppInfo):
-    pass # use appInfo.current_index
+    pass # use appInfo.currentIndex
 
 if __name__ == "__main__":
-    
+    while True:
+        try:
+            start_index = int(input("Type in the index that you want to edit: "))
+            if start_index < 0:
+                raise ValueError
+            break
+        except ValueError:
+            print("Invalid value, type in a valid, non-negative integer, using only digits.")
+
     # Initialize webcam and fix resolution
     cam = cv2.VideoCapture(0)
     cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
@@ -207,13 +219,16 @@ if __name__ == "__main__":
     
     appInfo = AppInfo(canvas,
                       cam,
-                      CoordinatePlane(("r", "u"), ("x", "z")))
+                      CoordinatePlane(("r", "u"), (AXIS_PLANE[0].lower(), AXIS_PLANE[1].lower())),
+                      currentIndex=start_index)
 
     getNewImage(appInfo)
     
     # Temporary debug loop so the window doesn't close
     print("Use Ctrl+c in the terminal to terminate the program.")
-    while True:
+    print(f"Editing file {CSV_DIR + AXIS_PLANE}.csv")
+    print(f"Opening editor for index {start_index}")
+    while appInfo.currentIndex < appInfo.number_of_leds:
         try:
             tk.update()
             tk.update_idletasks()
